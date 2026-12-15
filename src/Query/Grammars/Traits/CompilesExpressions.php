@@ -2,6 +2,7 @@
 
 namespace Staudenmeir\LaravelCte\Query\Grammars\Traits;
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 use Staudenmeir\LaravelCte\Query\Builder as CteBuilder;
@@ -12,8 +13,17 @@ trait CompilesExpressions
 {
     /**
      * Create a new grammar instance.
+     *
+     * @param \Illuminate\Database\Connection $connection
      */
-    public function __construct()
+    public function __construct(Connection $connection)
+    {
+        parent::__construct($connection);
+
+        $this->registerExpressionComponents();
+    }
+
+    protected function registerExpressionComponents(): void
     {
         array_unshift($this->selectComponents, 'expressions');
 
@@ -24,7 +34,7 @@ trait CompilesExpressions
      * Compile the common table expressions.
      *
      * @param \Illuminate\Database\Query\Builder $query
-     * @param list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression>|null,
+     * @param list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression<*>>|null,
      *        recursive: bool, materialized: bool|null,
      *        cycle: array{columns: list<string>, markColumn: string, pathColumn: string}|null}> $expressions
      * @return string
@@ -57,7 +67,7 @@ trait CompilesExpressions
     /**
      * Get the "recursive" keyword.
      *
-     * @param list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression>|null,
+     * @param list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression<*>>|null,
      *        recursive: bool, materialized: bool|null,
      *        cycle: array{columns: list<string>, markColumn: string, pathColumn: string}|null}> $expressions
      * @return string
@@ -87,7 +97,7 @@ trait CompilesExpressions
      * Compile the cycle detection.
      *
      * @param \Illuminate\Database\Query\Builder $query
-     * @param array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression>|null,
+     * @param array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression<*>>|null,
      *        recursive: bool, materialized: bool|null,
      *        cycle: array{columns: list<string>, markColumn: string, pathColumn: string}|null} $expression
      * @return string
@@ -132,7 +142,7 @@ trait CompilesExpressions
      * Compile an insert statement using a subquery into SQL.
      *
      * @param \Illuminate\Database\Query\Builder $query
-     * @param list<string|\Illuminate\Database\Query\Expression> $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>> $columns
      * @param string $sql
      * @return string
      */
@@ -181,14 +191,11 @@ trait CompilesExpressions
      */
     public function prepareBindingsForUpdate(array $bindings, array $values)
     {
-        $values = array_merge($bindings['expressions'], $values);
-
+        $expressions = $bindings['expressions'];
         unset($bindings['expressions']);
 
-        /** @var array<int, mixed> $bindings */
-        $bindings = parent::prepareBindingsForUpdate($bindings, $values);
-
-        return $bindings;
+        // CTE placeholders precede join, SET and WHERE placeholders.
+        return array_merge($expressions, array_values(parent::prepareBindingsForUpdate($bindings, $values)));
     }
 
     /**

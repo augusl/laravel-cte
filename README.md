@@ -1,47 +1,52 @@
 # Laravel CTE
 
-[![CI](https://github.com/staudenmeir/laravel-cte/actions/workflows/ci.yml/badge.svg)](https://github.com/staudenmeir/laravel-cte/actions/workflows/ci.yml?query=branch%3Amain)
-[![Code Coverage](https://codecov.io/gh/staudenmeir/laravel-cte/graph/badge.svg?token=JWHOOEYYGG)](https://codecov.io/gh/staudenmeir/laravel-cte)
-[![PHPStan](https://img.shields.io/badge/PHPStan-level%2010-brightgreen.svg?style=flat)](https://github.com/staudenmeir/laravel-cte/actions/workflows/static-analysis.yml?query=branch%3Amain)
-[![Latest Stable Version](https://poser.pugx.org/staudenmeir/laravel-cte/v/stable)](https://packagist.org/packages/staudenmeir/laravel-cte)
-[![Total Downloads](https://poser.pugx.org/staudenmeir/laravel-cte/downloads)](https://packagist.org/packages/staudenmeir/laravel-cte/stats)
-[![License](https://poser.pugx.org/staudenmeir/laravel-cte/license)](https://github.com/staudenmeir/laravel-cte/blob/main/LICENSE)
+[![Latest Stable Version](https://poser.pugx.org/augusl/laravel-cte/v/stable)](https://packagist.org/packages/augusl/laravel-cte)
+[![License](https://poser.pugx.org/augusl/laravel-cte/license)](LICENSE)
 
-This Laravel extension adds support for common table expressions (CTE) to the query builder and Eloquent.
+This fork of [staudenmeir/laravel-cte](https://github.com/staudenmeir/laravel-cte) adds TiDB support
+to common table expressions (CTEs) in the Laravel query builder and Eloquent.
+It keeps the original PHP namespace and service provider.
 
-Supports Laravel 5.5+.
+## Installation
+
+For Laravel 12, run
+
+    composer require "augusl/laravel-cte:~1.12.7"
+
+Install only one of the two packages, as both provide the same classes.
+
+## Versions
+
+| Laravel | PHP | Composer constraint | Branch |
+|:--------|:----|:--------------------|:-------|
+| 13.x | ^8.3 | `~1.13.0` | `laravel-13` |
+| 12.x | ^8.2 | `~1.12.7` | `laravel-12` |
+| 11.x | ^8.2 | `1.12.6` | `main` |
+
+The earlier `v1.12.5` also targets Laravel 12. The intervening `v1.12.6` targets Laravel 11.
 
 ## Compatibility
 
+- TiDB with `pdo_mysql`
 - MySQL 8.0+
 - MariaDB 10.2+
 - PostgreSQL 9.4+
 - SQLite 3.8.3+
 - SQL Server 2008+
-- Oracle 9.2+
-- SingleStore 8.1+
-- Firebird
+- Oracle with `yajra/laravel-oci8`
+- SingleStore with `singlestoredb/singlestoredb-laravel` 2.x
+- Firebird with `harrygulliford/laravel-firebird` 4.x
 
-## Installation
+### TiDB
 
-    composer require staudenmeir/laravel-cte:"^1.0"
+Use the MySQL connection settings for your TiDB cluster, with `driver` set to `tidb`
+and the port set to your SQL port (usually `4000`). Choose a collation supported by your cluster,
+such as `utf8mb4_bin` for TiDB 6.5. The package uses Laravel's MySQL
+connector by default and preserves registered TiDB connectors and connection resolvers.
 
-Use this command if you are in PowerShell on Windows (e.g. in VS Code):
-
-    composer require staudenmeir/laravel-cte:"^^^^1.0"
-
-## Versions
-
-| Laravel | Package |
-|:--------|:--------|
-| 11.x    | 1.11    |
-| 10.x    | 1.9     |
-| 9.x     | 1.6     |
-| 8.x     | 1.4     |
-| 7.x     | 1.3     |
-| 6.x     | 1.2     |
-| 5.8     | 1.1     |
-| 5.5–5.7 | 1.0     |
+If a custom resolver returns its own connection without CTE support, use the
+`Staudenmeir\LaravelCte\Eloquent\QueriesExpressions` trait on your models or create a
+`Staudenmeir\LaravelCte\Query\Builder` with that connection.
 
 ## Usage
 
@@ -174,7 +179,7 @@ DB::table('profiles')
 
 You can use common table expressions in Eloquent queries.
 
-In Laravel 5.5–5.7, this requires the `QueriesExpressions` trait:
+The service provider enables CTEs automatically. For a custom connection, you can add the `QueriesExpressions` trait explicitly.
 
 ```php
 class User extends Model

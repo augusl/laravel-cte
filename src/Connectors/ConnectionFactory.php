@@ -32,12 +32,12 @@ class ConnectionFactory extends Base
         /** @var (\Closure(\PDO|\Closure, string, string, array<array-key, mixed>): \Illuminate\Database\Connection)|null $resolver */
         $resolver = Connection::getResolver($driver);
 
-        if (!in_array($driver, ['singlestore', 'firebird']) && $resolver) {
+        if ($resolver && !in_array($driver, ['singlestore', 'firebird'], true)) {
             return $resolver($connection, $database, $prefix, $config); // @codeCoverageIgnore
         }
 
         return match ($driver) {
-            'mysql','tidb' => new MySqlConnection($connection, $database, $prefix, $config),
+            'mysql', 'tidb' => new MySqlConnection($connection, $database, $prefix, $config),
             'mariadb' => new MariaDbConnection($connection, $database, $prefix, $config),
             'pgsql' => new PostgresConnection($connection, $database, $prefix, $config),
             'sqlite' => new SQLiteConnection($connection, $database, $prefix, $config),

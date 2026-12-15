@@ -14,13 +14,27 @@ use Staudenmeir\LaravelCte\Query\Grammars\PostgresGrammar;
 use Staudenmeir\LaravelCte\Query\Grammars\SingleStoreGrammar;
 use Staudenmeir\LaravelCte\Query\Grammars\SQLiteGrammar;
 use Staudenmeir\LaravelCte\Query\Grammars\SqlServerGrammar;
+use Yajra\Oci8\Oci8Connection;
 
 trait BuildsExpressionQueries
 {
     /**
+     * The Laravel native query grammars.
+     *
+     * @var list<class-string<\Illuminate\Database\Query\Grammars\Grammar>>
+     */
+    public const NATIVE_GRAMMARS = [
+        \Illuminate\Database\Query\Grammars\MySqlGrammar::class,
+        \Illuminate\Database\Query\Grammars\MariaDbGrammar::class,
+        \Illuminate\Database\Query\Grammars\PostgresGrammar::class,
+        \Illuminate\Database\Query\Grammars\SQLiteGrammar::class,
+        \Illuminate\Database\Query\Grammars\SqlServerGrammar::class,
+    ];
+
+    /**
      * The common table expressions.
      *
-     * @var list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression>|null,
+     * @var list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression<*>>|null,
      *       recursive: bool, materialized: bool|null,
      *       cycle: array{columns: list<string>, markColumn: string, pathColumn: string}|null}>
      */
@@ -29,7 +43,7 @@ trait BuildsExpressionQueries
     /**
      * The common table expressions for union queries.
      *
-     * @var list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression>|null,
+     * @var list<array{name: string, query: string, columns: list<string|\Illuminate\Database\Query\Expression<*>>|null,
      *        recursive: bool, materialized: bool|null,
      *        cycle: array{columns: list<string>, markColumn: string, pathColumn: string}|null}>
      */
@@ -59,7 +73,11 @@ trait BuildsExpressionQueries
      */
     public function __construct(Connection $connection, ?Grammar $grammar = null, ?Processor $processor = null)
     {
-        $grammar = $grammar ?: $connection->withTablePrefix($this->getQueryGrammar($connection));
+        // Override the provided grammar if it is null or a native grammar
+        if (is_null($grammar) || in_array($grammar::class, self::NATIVE_GRAMMARS)) {
+            $grammar = $this->getQueryGrammar($connection);
+        }
+
         $processor = $processor ?: $connection->getPostProcessor();
 
         parent::__construct($connection, $grammar, $processor);
@@ -77,19 +95,23 @@ trait BuildsExpressionQueries
     {
         $driver = $connection->getDriverName();
 
-        $grammar = match ($driver) {
-            'mysql','tidb' => new MySqlGrammar(),
-            'mariadb' => new MariaDbGrammar(),
-            'pgsql' => new PostgresGrammar(),
-            'sqlite' => new SQLiteGrammar(),
-            'sqlsrv' => new SqlServerGrammar(),
-            'oracle' => new OracleGrammar(),
-            'singlestore' => new SingleStoreGrammar(),
-            'firebird' => new FirebirdGrammar(),
+        return match ($driver) {
+            'mysql', 'tidb' => new MySqlGrammar($connection),
+            'mariadb' => new MariaDbGrammar($connection),
+            'pgsql' => new PostgresGrammar($connection),
+            'sqlite' => new SQLiteGrammar($connection),
+            'sqlsrv' => new SqlServerGrammar($connection),
+            'oracle' => $connection instanceof Oci8Connection
+                ? new OracleGrammar($connection)
+                : throw new RuntimeException('Oracle requires an Oci8Connection.'),
+            'singlestore' => new SingleStoreGrammar(
+                connection: $connection,
+                ignoreOrderByInDeletes: $connection->getConfig('ignore_order_by_in_deletes'),
+                ignoreOrderByInUpdates: $connection->getConfig('ignore_order_by_in_updates')
+            ),
+            'firebird' => new FirebirdGrammar($connection),
             default => throw new RuntimeException('This database is not supported.'), // @codeCoverageIgnore
         };
-
-        return $grammar->setConnection($connection);
     }
 
     /**
@@ -97,7 +119,7 @@ trait BuildsExpressionQueries
      *
      * @param string $name
      * @param string|\Closure|\Illuminate\Database\Query\Builder $query
-     * @param list<string|\Illuminate\Database\Query\Expression>|null $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>>|null $columns
      * @param bool $recursive
      * @param bool|null $materialized
      * @param array{columns: list<string>, markColumn: string, pathColumn: string}|null $cycle
@@ -106,6 +128,7 @@ trait BuildsExpressionQueries
     public function withExpression($name, $query, ?array $columns = null, $recursive = false, $materialized = null, ?array $cycle = null)
     {
         /** @var string $query */
+        /** @var list<mixed> $bindings */
         [$query, $bindings] = $this->createSub($query);
 
         $expression = compact('name', 'query', 'columns', 'recursive', 'materialized', 'cycle');
@@ -116,7 +139,10 @@ trait BuildsExpressionQueries
             $this->expressions[] = $expression;
         }
 
-        $this->addBinding($bindings, 'expressions');
+        $this->bindings['expressions'] = array_merge(
+            $this->getExpressionBindings(),
+            array_map($this->castBinding(...), $bindings)
+        );
 
         return $this;
     }
@@ -126,7 +152,7 @@ trait BuildsExpressionQueries
      *
      * @param string $name
      * @param string|\Closure|\Illuminate\Database\Query\Builder $query
-     * @param list<string|\Illuminate\Database\Query\Expression>|null $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>>|null $columns
      * @param array{columns: list<string>, markColumn: string, pathColumn: string}|null $cycle
      * @return $this
      */
@@ -143,7 +169,7 @@ trait BuildsExpressionQueries
      * @param list<string>|string $cycleColumns
      * @param string $markColumn
      * @param string $pathColumn
-     * @param list<string|\Illuminate\Database\Query\Expression>|null $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>>|null $columns
      * @return $this
      */
     public function withRecursiveExpressionAndCycleDetection($name, $query, $cycleColumns, $markColumn = 'is_cycle', $pathColumn = 'path', $columns = null)
@@ -162,7 +188,7 @@ trait BuildsExpressionQueries
      *
      * @param string $name
      * @param string|\Closure|\Illuminate\Database\Query\Builder $query
-     * @param list<string|\Illuminate\Database\Query\Expression>|null $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>>|null $columns
      * @return $this
      */
     public function withMaterializedExpression($name, $query, $columns = null)
@@ -175,7 +201,7 @@ trait BuildsExpressionQueries
      *
      * @param string $name
      * @param string|\Closure|\Illuminate\Database\Query\Builder $query
-     * @param list<string|\Illuminate\Database\Query\Expression>|null $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>>|null $columns
      * @return $this
      */
     public function withNonMaterializedExpression($name, $query, $columns = null)
@@ -196,10 +222,19 @@ trait BuildsExpressionQueries
         return $this;
     }
 
+    /** @return list<mixed> */
+    private function getExpressionBindings(): array
+    {
+        /** @var array{expressions: list<mixed>} $bindings */
+        $bindings = $this->bindings;
+
+        return $bindings['expressions'];
+    }
+
     /**
      * Insert new records into the table using a subquery.
      *
-     * @param list<string|\Illuminate\Database\Query\Expression> $columns
+     * @param list<string|\Illuminate\Database\Query\Expression<*>> $columns
      * @param string|\Closure|\Illuminate\Database\Eloquent\Builder<*>|\Illuminate\Database\Query\Builder $query
      * @return int
      */
@@ -207,14 +242,11 @@ trait BuildsExpressionQueries
     {
         $this->applyBeforeQueryCallbacks();
 
-        /** @var array<int, mixed> $expressionBindings */
-        $expressionBindings = $this->bindings['expressions'];
-
         /** @var string $sql */
         /** @var array<int, mixed> $bindings */
         [$sql, $bindings] = $this->createSub($query);
 
-        $bindings = array_merge($expressionBindings, $bindings);
+        $bindings = array_merge($this->getExpressionBindings(), $bindings);
 
         return $this->connection->affectingStatement(
             $this->grammar->compileInsertUsing($this, $columns, $sql),
