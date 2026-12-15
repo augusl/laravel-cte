@@ -2,7 +2,7 @@
 
 $mysql = [
     'driver' => 'mysql',
-    'host' => 'mysql',
+    'host' => getenv('CTE_DB_HOST') ?: 'mysql',
     'port' => '3306',
     'database' => 'test',
     'username' => 'root',
@@ -19,13 +19,14 @@ return [
     'mysql' => $mysql,
     'tidb' => [
         'driver' => 'tidb',
-        'host' => 'tidb',
+        'host' => getenv('CTE_DB_HOST') ?: 'tidb',
         'port' => '4000',
+        'password' => $_SERVER['CTE_TIDB_PASSWORD'] ?? $mysql['password'],
         'collation' => 'utf8mb4_bin',
     ] + $mysql,
     'mariadb' => [
         'driver' => 'mariadb',
-        'host' => 'mariadb',
+        'host' => getenv('CTE_DB_HOST') ?: 'mariadb',
         'port' => '3306',
         'database' => 'test',
         'username' => 'root',
@@ -39,7 +40,7 @@ return [
     ],
     'pgsql' => [
         'driver' => 'pgsql',
-        'host' => 'pgsql',
+        'host' => getenv('CTE_DB_HOST') ?: 'pgsql',
         'port' => '5432',
         'database' => 'test',
         'username' => 'postgres',

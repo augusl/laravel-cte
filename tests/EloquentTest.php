@@ -9,6 +9,15 @@ use Staudenmeir\LaravelCte\Tests\Models\User;
 
 class EloquentTest extends TestCase
 {
+    public function testUpdateWithEloquentSubquery(): void
+    {
+        Post::where('id', 11)->update([
+            'views' => User::select('followers')->where('id', 3),
+        ]);
+
+        $this->assertEquals([30, 0], Post::orderBy('id')->pluck('views')->all());
+    }
+
     public function testWithExpression()
     {
         $users = User::query()

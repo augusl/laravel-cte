@@ -7,6 +7,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 use Staudenmeir\LaravelCte\Query\Builder as CteBuilder;
 use Staudenmeir\LaravelCte\Query\FirebirdBuilder;
+use Staudenmeir\LaravelCte\Query\OracleBuilder;
 use Staudenmeir\LaravelCte\Query\SingleStoreBuilder;
 
 trait CompilesExpressions
@@ -123,16 +124,22 @@ trait CompilesExpressions
      */
     public function compileSelect(Builder $query)
     {
-        $sql = parent::compileSelect($query);
+        if (!$query instanceof CteBuilder && !$query instanceof SingleStoreBuilder
+            && !$query instanceof FirebirdBuilder && !$query instanceof OracleBuilder) {
+            return parent::compileSelect($query);
+        }
 
-        if ($query instanceof CteBuilder || $query instanceof SingleStoreBuilder || $query instanceof FirebirdBuilder) {
-            if ($query->unionExpressions) {
-                $sql = $this->compileExpressions($query, $query->unionExpressions) . " $sql";
-            }
+        // Laravel compiles the UNION again inside an aggregate subquery.
+        $sql = parent::compileSelect($query->aggregate && $query->unions
+            ? $query->cloneWithout(['unionExpressions', 'unionRecursionLimit'])
+            : $query);
 
-            if (!is_null($query->unionRecursionLimit)) {
-                $sql .= ' ' . $this->compileRecursionLimit($query, $query->unionRecursionLimit);
-            }
+        if ($query->unionExpressions) {
+            $sql = $this->compileExpressions($query, $query->unionExpressions) . " $sql";
+        }
+
+        if (!is_null($query->unionRecursionLimit)) {
+            $sql .= ' ' . $this->compileRecursionLimit($query, $query->unionRecursionLimit);
         }
 
         return $sql;
@@ -173,11 +180,15 @@ trait CompilesExpressions
     {
         /** @var \Staudenmeir\LaravelCte\Query\Builder $query */
 
-        $compiled = parent::compileUpdate($query, $values);
+        if (!$query->expressions) {
+            return parent::compileUpdate($query, $values);
+        }
 
-        return (string) Str::of($compiled)
-            ->prepend($this->compileExpressions($query, $query->expressions), ' ')
-            ->trim();
+        // SQLite and PostgreSQL can compile joins and limits as nested SELECTs.
+        // Keep the CTE outside that SELECT so its bindings always precede SET.
+        $compiled = parent::compileUpdate($query->cloneWithout(['expressions']), $values);
+
+        return $this->compileExpressions($query, $query->expressions).' '.$compiled;
     }
 
     /**

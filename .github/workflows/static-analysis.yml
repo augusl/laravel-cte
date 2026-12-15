@@ -1,33 +1,26 @@
 name: Static Analysis
 
-on: workflow_dispatch # TODO[L12]
-#  push:
-#    branches:
-#      - main
-#  pull_request:
+on:
+  push:
+    branches: [laravel-13]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   phpstan:
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        php: [ 8.4 ]
-        release: [ stable ]
-
+    timeout-minutes: 10
     steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
+      - uses: actions/checkout@v7
         with:
-          path: ~/.cache/composer/files
-          key: php-${{ matrix.php }}-composer-${{ hashFiles('composer.json') }}
-      - name: Install dependencies
-        run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm php${{ matrix.php }} \
-            composer update --no-interaction --no-progress --prefer-dist --prefer-${{ matrix.release }}
-      - name: Analyse code
-        run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm php${{ matrix.php }} \
-            vendor/bin/phpstan analyse --error-format=github --memory-limit=-1
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer validate --strict
+      - run: composer update --no-interaction --no-progress --prefer-dist --prefer-stable --ignore-platform-req=ext-oci8
+      - run: vendor/bin/phpstan analyse --error-format=github --memory-limit=1G
