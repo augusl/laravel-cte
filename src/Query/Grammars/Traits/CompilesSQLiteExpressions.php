@@ -3,6 +3,7 @@
 namespace Staudenmeir\LaravelCte\Query\Grammars\Traits;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
 use Staudenmeir\LaravelCte\Query\Builder as CteBuilder;
 
 trait CompilesSQLiteExpressions
@@ -33,6 +34,18 @@ trait CompilesSQLiteExpressions
         }
 
         return parent::compileUnion($union);
+    }
+
+    /**
+     * @param list<string|\Illuminate\Database\Query\Expression<*>> $columns
+     * @return string
+     */
+    public function compileInsertOrIgnoreUsing(Builder $query, array $columns, string $sql)
+    {
+        // Apply OR IGNORE before a CTE identifier or literal can match the INSERT keyword.
+        $insert = parent::compileInsertUsing($query, $columns, $sql);
+
+        return $this->compileInsertWithExpressions($query, Str::replaceStart('insert ', 'insert or ignore ', $insert));
     }
 
     /** @inheritDoc */

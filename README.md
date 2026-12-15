@@ -11,7 +11,7 @@ It keeps the original PHP namespace and service provider.
 
 For Laravel 12, run
 
-    composer require "augusl/laravel-cte:~1.12.8"
+    composer require "augusl/laravel-cte:~1.12.9"
 
 This package replaces `staudenmeir/laravel-cte` at the same version. Remove any direct
 requirement for the original package before installing this fork. Both use the same PHP classes.
@@ -20,8 +20,8 @@ requirement for the original package before installing this fork. Both use the s
 
 | Laravel | PHP | Composer constraint | Branch |
 |:--------|:----|:--------------------|:-------|
-| 13.x | ^8.3 | `~1.13.1` | `laravel-13` |
-| 12.x | ^8.2 | `~1.12.8` | `laravel-12` |
+| 13.x | ^8.3 | `~1.13.2` | `laravel-13` |
+| 12.x | ^8.2 | `~1.12.9` | `laravel-12` |
 | 11.x | ^8.2 | `1.12.6` | `main` |
 
 The earlier `v1.12.5` also targets Laravel 12. The intervening `v1.12.6` targets Laravel 11.

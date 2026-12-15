@@ -157,17 +157,16 @@ trait CompilesExpressions
      */
     public function compileInsertUsing(Builder $query, array $columns, string $sql)
     {
+        return $this->compileInsertWithExpressions($query, parent::compileInsertUsing($query, $columns, $sql));
+    }
+
+    private function compileInsertWithExpressions(Builder $query, string $insert): string
+    {
         /** @var \Staudenmeir\LaravelCte\Query\Builder $query */
 
-        $expressions = $this->compileExpressions($query, $query->expressions);
-
-        $recursionLimit = $this->compileRecursionLimit($query, $query->recursionLimit);
-
-        $compiled = parent::compileInsertUsing($query, $columns, $sql);
-
-        return (string) Str::of($compiled)
-            ->prepend($expressions, ' ')
-            ->append(' ', $recursionLimit)
+        return (string) Str::of($insert)
+            ->prepend($this->compileExpressions($query, $query->expressions), ' ')
+            ->append(' ', $this->compileRecursionLimit($query, $query->recursionLimit))
             ->trim();
     }
 
