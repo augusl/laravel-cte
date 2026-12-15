@@ -149,6 +149,101 @@ class QueryTest extends TestCase
         $this->assertCount(204, $rows);
     }
 
+    public function testOuterUnionAggregateAndPagination(): void
+    {
+        $query = DB::table('u')->where('id', 1)
+            ->unionAll(DB::table('u')->where('id', 3))
+            ->withExpression('u', DB::table('users')->where('followers', '>', 5));
+
+        $this->assertSame(2, $query->count());
+        $page = $query->orderBy('id')->paginate(1, ['*'], 'page', 2);
+        $this->assertSame(2, $page->total());
+        $this->assertEquals([3], $page->pluck('id')->all());
+        $this->assertSame([5, 1, 3], $query->getBindings());
+    }
+
+    public function testUnionBindsOuterExpressionsBeforeInnerExpressions(): void
+    {
+        $query = DB::table('a')
+            ->withExpression('a', DB::table('users')->where('id', 1))
+            ->where('followers', 10)
+            ->unionAll(DB::table('b')->where('followers', 30))
+            ->withExpression('c', DB::table('users')->where('id', '>', 2))
+            ->withExpression('b', DB::table('c')->where('id', 3))
+            ->orderBy('id');
+
+        $this->assertSame([2, 3, 1, 10, 30], $query->getBindings());
+        $this->assertEquals([1, 3], $query->get()->pluck('id')->all());
+        $this->assertSame(2, $query->count());
+    }
+
+    public function testUnionKeepsInnerExpressionLocal(): void
+    {
+        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'pgsql'])) {
+            $this->markTestSkipped();
+        }
+
+        $query = DB::table('u')
+            ->withExpression('u', DB::table('users')->where('id', 1))
+            ->unionAll(DB::table('u'))
+            ->withExpression('u', DB::table('users')->where('id', 3));
+
+        $this->assertEquals([1, 3], $query->orderBy('id')->get()->pluck('id')->all());
+    }
+
+    public function testUpdateWithSubquery(): void
+    {
+        DB::table('posts')->where('id', 11)->update([
+            'views' => DB::table('users')->select('followers')->where('id', 3),
+        ]);
+
+        $this->assertEquals([30, 0], DB::table('posts')->orderBy('id')->pluck('views')->all());
+    }
+
+    public function testUpdateWithExpressionAndSubquery(): void
+    {
+        if (in_array($this->connection, ['mariadb', 'firebird'])) {
+            $this->markTestSkipped();
+        }
+
+        DB::table('posts')
+            ->withExpression('u', DB::table('users')->where('id', '>', 1))
+            ->where('id', 12)
+            ->update(['views' => DB::table('u')->select('followers')->where('id', 2)]);
+
+        $this->assertEquals([0, 20], DB::table('posts')->orderBy('id')->pluck('views')->all());
+    }
+
+    public function testInsertOrIgnoreUsingBindsExpressionAndSource(): void
+    {
+        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'mariadb', 'pgsql'])) {
+            $this->markTestSkipped();
+        }
+
+        $target = DB::table('posts')
+            ->withExpression('u', DB::table('users')->where('followers', '>', 10));
+        $source = DB::table('u')->select('id', 'id as user_id', 'followers')->where('id', '<', 3);
+        $columns = ['id', 'user_id', 'views'];
+
+        $this->assertSame(1, $target->insertOrIgnoreUsing($columns, $source));
+        $this->assertSame(0, $target->insertOrIgnoreUsing($columns, $source));
+        $this->assertEquals(20, DB::table('posts')->where('id', 2)->value('views'));
+    }
+
+    public function testInsertUsingAllColumns(): void
+    {
+        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'mariadb', 'pgsql'])) {
+            $this->markTestSkipped();
+        }
+
+        $source = DB::table('users')->select('id', 'id as user_id', 'followers', 'created_at', 'updated_at');
+        DB::table('posts')->insertUsing(['*'], (clone $source)->where('id', 1));
+        DB::table('posts')->withExpression('u', $source->where('id', 2))
+            ->insertUsing([], DB::table('u'));
+
+        $this->assertEquals([10, 20], DB::table('posts')->where('id', '<', 10)->orderBy('id')->pluck('views')->all());
+    }
+
     public function testInsertUsing()
     {
         $id = match ($this->connection) {
@@ -213,13 +308,14 @@ class QueryTest extends TestCase
         }
 
         DB::table('posts')
-            ->withExpression('u', DB::table('users')->where('id', '>', 1))
-            ->join('u', 'u.id', '=', 'posts.user_id')
+            ->withExpression('u', DB::table('users')->where('followers', '>', 10))
+            ->join('u', fn ($join) => $join->on('u.id', '=', 'posts.user_id')->where('u.id', 2))
+            ->where('posts.id', '<', 13)
             ->update([
-                'views' => 1
+                'views' => 17
             ]);
 
-        $this->assertEquals([0, 1], DB::table('posts')->orderBy('id')->pluck('views')->all());
+        $this->assertEquals([0, 17], DB::table('posts')->orderBy('id')->pluck('views')->all());
     }
 
     public function testUpdateWithLimit()

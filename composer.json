@@ -12,6 +12,9 @@
         "php": "^8.2",
         "illuminate/database": "^12.0"
     },
+    "replace": {
+        "staudenmeir/laravel-cte": "self.version"
+    },
     "require-dev": {
         "harrygulliford/laravel-firebird": "^4.0@beta",
         "laravel/framework": "^12.0",

@@ -11,16 +11,17 @@ It keeps the original PHP namespace and service provider.
 
 For Laravel 12, run
 
-    composer require "augusl/laravel-cte:~1.12.7"
+    composer require "augusl/laravel-cte:~1.12.8"
 
-Install only one of the two packages, as both provide the same classes.
+This package replaces `staudenmeir/laravel-cte` at the same version. Remove any direct
+requirement for the original package before installing this fork. Both use the same PHP classes.
 
 ## Versions
 
 | Laravel | PHP | Composer constraint | Branch |
 |:--------|:----|:--------------------|:-------|
-| 13.x | ^8.3 | `~1.13.0` | `laravel-13` |
-| 12.x | ^8.2 | `~1.12.7` | `laravel-12` |
+| 13.x | ^8.3 | `~1.13.1` | `laravel-13` |
+| 12.x | ^8.2 | `~1.12.8` | `laravel-12` |
 | 11.x | ^8.2 | `1.12.6` | `main` |
 
 The earlier `v1.12.5` also targets Laravel 12. The intervening `v1.12.6` targets Laravel 11.
@@ -200,8 +201,10 @@ $tree = User::from('tree')
 
 #### Recursive Relationships
 
-If you want to implement recursive relationships, you can use this
-package: [staudenmeir/laravel-adjacency-list](https://github.com/staudenmeir/laravel-adjacency-list)
+[staudenmeir/laravel-adjacency-list](https://github.com/staudenmeir/laravel-adjacency-list)
+supports recursive relationships. Its 1.25 and 1.26 releases select their own grammar by
+driver name. For TiDB, use a compatible `mysql` connection for those relationships.
+You can use `withRecursiveExpression()` directly with the `tidb` driver.
 
 ### Lumen
 

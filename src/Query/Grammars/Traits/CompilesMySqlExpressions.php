@@ -40,8 +40,8 @@ trait CompilesMySqlExpressions
     {
         /** @var \Staudenmeir\LaravelCte\Query\Builder $query */
 
-        $insert = "insert into {$this->wrapTable($query->from)} ({$this->columnize($columns)}) ";
+        $expressions = $this->compileExpressions($query, $query->expressions);
 
-        return $insert.$this->compileExpressions($query, $query->expressions).' '.$sql;
+        return parent::compileInsertUsing($query, $columns, $expressions ? "$expressions $sql" : $sql);
     }
 }

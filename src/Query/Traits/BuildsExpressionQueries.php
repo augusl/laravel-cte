@@ -3,6 +3,8 @@
 namespace Staudenmeir\LaravelCte\Query\Traits;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Grammars\Grammar;
 use Illuminate\Database\Query\Processors\Processor;
 use RuntimeException;
@@ -82,7 +84,7 @@ trait BuildsExpressionQueries
 
         parent::__construct($connection, $grammar, $processor);
 
-        $this->bindings = ['expressions' => []] + $this->bindings;
+        $this->bindings = ['unionExpressions' => [], 'expressions' => []] + $this->bindings;
     }
 
     /**
@@ -133,16 +135,18 @@ trait BuildsExpressionQueries
 
         $expression = compact('name', 'query', 'columns', 'recursive', 'materialized', 'cycle');
 
+        // Outer UNION expressions are compiled before the first member's expressions.
         if ($this->unions) {
             $this->unionExpressions[] = $expression;
+            $type = 'unionExpressions';
         } else {
             $this->expressions[] = $expression;
+            $type = 'expressions';
         }
 
-        $this->bindings['expressions'] = array_merge(
-            $this->getExpressionBindings(),
-            array_map($this->castBinding(...), $bindings)
-        );
+        /** @var array{unionExpressions: list<mixed>, expressions: list<mixed>} $current */
+        $current = $this->bindings;
+        $this->bindings[$type] = array_merge($current[$type], array_map($this->castBinding(...), $bindings));
 
         return $this;
     }
@@ -222,61 +226,56 @@ trait BuildsExpressionQueries
         return $this;
     }
 
-    /** @return list<mixed> */
-    private function getExpressionBindings(): array
+    /** @param list<string|\Illuminate\Database\Query\Expression<*>> $columns */
+    public function insertUsing(array $columns, $query)
     {
-        /** @var array{expressions: list<mixed>} $bindings */
-        $bindings = $this->bindings;
+        return $this->insertUsingExpressions($columns, $query, false);
+    }
 
-        return $bindings['expressions'];
+    /** @param list<string|\Illuminate\Database\Query\Expression<*>> $columns */
+    public function insertOrIgnoreUsing(array $columns, $query)
+    {
+        return $this->insertUsingExpressions($columns, $query, true);
     }
 
     /**
-     * Insert new records into the table using a subquery.
-     *
      * @param list<string|\Illuminate\Database\Query\Expression<*>> $columns
      * @param string|\Closure|\Illuminate\Database\Eloquent\Builder<*>|\Illuminate\Database\Query\Builder $query
-     * @return int
      */
-    public function insertUsing(array $columns, $query)
+    private function insertUsingExpressions(array $columns, $query, bool $ignore): int
     {
         $this->applyBeforeQueryCallbacks();
 
         /** @var string $sql */
-        /** @var array<int, mixed> $bindings */
+        /** @var list<mixed> $bindings */
         [$sql, $bindings] = $this->createSub($query);
 
-        $bindings = array_merge($this->getExpressionBindings(), $bindings);
+        /** @var array{expressions: list<mixed>} $target */
+        $target = $this->bindings;
 
         return $this->connection->affectingStatement(
-            $this->grammar->compileInsertUsing($this, $columns, $sql),
-            $this->cleanBindings($bindings)
+            $ignore
+                ? $this->grammar->compileInsertOrIgnoreUsing($this, $columns, $sql)
+                : $this->grammar->compileInsertUsing($this, $columns, $sql),
+            $this->cleanBindings(array_merge($target['expressions'], $bindings))
         );
     }
 
-    /**
-     * Update records in the database.
-     *
-     * @param array<string, mixed> $values
-     * @return int
-     */
+    /** @param array<string, mixed> $values */
     public function update(array $values)
     {
-        $this->applyBeforeQueryCallbacks();
+        // Early Laravel 12 versions only recognize base builders as update subqueries.
+        foreach ($values as $column => $value) {
+            if ($value instanceof Relation) {
+                $value = $value->getQuery();
+            }
 
-        /** @var \Staudenmeir\LaravelCte\Query\Grammars\ExpressionGrammar $grammar */
-        $grammar = $this->grammar;
+            if ($value instanceof EloquentBuilder) {
+                $values[$column] = $value->toBase();
+            }
+        }
 
-        $sql = $grammar->compileUpdate($this, $values);
-
-        /** @var array{expressions: list<mixed>, select: list<mixed>, from: list<mixed>, join: list<mixed>,
-         * where: list<mixed>, having: list<mixed>, order: list<mixed>, union: list<mixed>,
-         * unionOrder: list<mixed>} $bindings */
-        $bindings = $this->bindings;
-
-        return $this->connection->update($sql, $this->cleanBindings(
-            $grammar->getBindingsForUpdate($this, $bindings, $values)
-        ));
+        return parent::update($values);
     }
 
     /**
