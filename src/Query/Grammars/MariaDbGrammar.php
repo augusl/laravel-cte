@@ -4,8 +4,10 @@ namespace Staudenmeir\LaravelCte\Query\Grammars;
 
 use Illuminate\Database\Query\Grammars\MariaDbGrammar as Base;
 use Staudenmeir\LaravelCte\Query\Grammars\Traits\CompilesMySqlExpressions;
+use Staudenmeir\LaravelCte\Query\Grammars\Traits\WrapsMySqlUnions;
 
 class MariaDbGrammar extends Base
 {
     use CompilesMySqlExpressions;
+    use WrapsMySqlUnions;
 }

@@ -179,7 +179,7 @@ class QueryTest extends TestCase
 
     public function testUnionKeepsInnerExpressionLocal(): void
     {
-        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'pgsql'])) {
+        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'mariadb', 'pgsql'])) {
             $this->markTestSkipped();
         }
 
@@ -189,6 +189,20 @@ class QueryTest extends TestCase
             ->withExpression('u', DB::table('users')->where('id', 3));
 
         $this->assertEquals([1, 3], $query->orderBy('id')->get()->pluck('id')->all());
+    }
+
+    public function testUnionWithExpressionOnlyInSecondQuery(): void
+    {
+        if (!in_array($this->connection, ['sqlite', 'mysql', 'tidb', 'mariadb', 'pgsql'])) {
+            $this->markTestSkipped();
+        }
+
+        $second = DB::table('u')->withExpression('u', DB::table('users')->where('id', 3));
+        $query = DB::table('users')->where('id', 1)->union($second)->orderBy('id');
+
+        $this->assertSame([1, 3], $query->getBindings());
+        $this->assertEquals([1, 3], $query->get()->pluck('id')->all());
+        $this->assertSame(2, $query->count());
     }
 
     public function testUpdateWithSubquery(): void
@@ -221,13 +235,29 @@ class QueryTest extends TestCase
         }
 
         $target = DB::table('posts')
-            ->withExpression('u', DB::table('users')->where('followers', '>', 10));
-        $source = DB::table('u')->select('id', 'id as user_id', 'followers')->where('id', '<', 3);
+            ->withExpression('inserted_users', DB::table('users')->where('followers', '>', 10));
+        $source = DB::table('inserted_users')->select('id', 'id as user_id', 'followers')->where('id', '<', 3);
         $columns = ['id', 'user_id', 'views'];
 
         $this->assertSame(1, $target->insertOrIgnoreUsing($columns, $source));
         $this->assertSame(0, $target->insertOrIgnoreUsing($columns, $source));
         $this->assertEquals(20, DB::table('posts')->where('id', 2)->value('views'));
+    }
+
+    public function testInsertOrIgnoreUsingPreservesExpressionLiterals(): void
+    {
+        if ($this->connection !== 'sqlite') {
+            $this->markTestSkipped();
+        }
+
+        $users = DB::table('users')->whereRaw("id = case when 'insert' = ? then 3 else 2 end", ['insert']);
+        $target = DB::table('posts')->withExpression('u', $users);
+        $source = DB::table('u')->select('id', 'id as user_id', 'followers');
+        $columns = ['id', 'user_id', 'views'];
+
+        $this->assertSame(1, $target->insertOrIgnoreUsing($columns, $source));
+        $this->assertSame([3], DB::table('posts')->where('id', '<', 10)->pluck('id')->all());
+        $this->assertSame(0, $target->insertOrIgnoreUsing($columns, $source));
     }
 
     public function testInsertUsingAllColumns(): void
