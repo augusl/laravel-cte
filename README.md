@@ -9,9 +9,9 @@ It keeps the original PHP namespace and service provider.
 
 ## Installation
 
-For Laravel 12, run
+For Laravel 13, run
 
-    composer require "augusl/laravel-cte:~1.12.7"
+    composer require "augusl/laravel-cte:~1.13.0"
 
 Install only one of the two packages, as both provide the same classes.
 

@@ -169,7 +169,7 @@ trait CompilesExpressions
      * @param array<string, mixed> $values
      * @return string
      */
-    public function compileUpdate(Builder $query, array $values)
+    public function compileUpdate(Builder $query, array $values): string
     {
         /** @var \Staudenmeir\LaravelCte\Query\Builder $query */
 
@@ -189,7 +189,7 @@ trait CompilesExpressions
      * @param array<string, mixed> $values
      * @return array<int, mixed>
      */
-    public function prepareBindingsForUpdate(array $bindings, array $values)
+    public function prepareBindingsForUpdate(array $bindings, array $values): array
     {
         $expressions = $bindings['expressions'];
         unset($bindings['expressions']);
